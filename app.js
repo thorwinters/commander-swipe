@@ -190,10 +190,12 @@ const DULL = [
   /^(as [^,:]* enters, |then )(you may (pay|reveal|behold)|choose a (color|creature type|basic land type))/i, // pay life or reveal to enter untapped
 ];
 const SCALES = /\b(for each|equal to|where X)\b/i; // mana that grows with your board makes a build-around land: shown
+// Any colour, unless narrowed ("in your commander's color identity", "that a land ... could produce"): a five-colour land, shown.
+const ANY_COLOR = /\bmana of any (one )?color(?! (in|that)\b)|\bany combination of colors/i;
 function boringLand(c) {
   return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !/Creature/.test(f.type_line ?? c.type_line)
     && (f.oracle_text || '').replace(/\([^)]*\)/g, '').split(/\.\s*|\n/)
-      .every(s => !s.trim() || DULL.some(re => re.test(s.trim())) && !SCALES.test(s)));
+      .every(s => !s.trim() || DULL.some(re => re.test(s.trim())) && !SCALES.test(s) && !ANY_COLOR.test(s)));
 }
 let current = null, matched = null, upcoming = fetchCard(), busy = false;
 const matchBox = $('match'), matchLink = $('match-link');
