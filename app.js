@@ -6,6 +6,7 @@ const KEY = 'commander-swipe';
 const store = JSON.parse(localStorage.getItem(KEY) || '{"liked":{}}');
 store.passed ||= []; // saves from before these fields existed
 store.dismissed ||= [];
+store.surprise ??= true; // on unless turned off: ??= keeps a saved false
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
 const $ = id => document.getElementById(id);
 const card = $('card'), msg = $('msg');
