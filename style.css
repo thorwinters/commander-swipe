@@ -18,9 +18,9 @@ h1, h2 { margin: 0; } h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; }
 #match .faces img { width: 100%; max-height: 330px; object-fit: contain; pointer-events: none; }
 .toggle { position: relative; display: flex; align-items: center; color: var(--muted); }
 .toggle input, .toggle label { cursor: pointer; } .toggle label { padding-left: 8px; }
-/* Sits below the toggle, no wider than the card. pointer-events: none so it never blocks a swipe on the card under it. */
+/* Sits below the toggle. 19em is about what its three balanced lines need, so the box hugs the text. pointer-events: none so it never blocks a swipe on the card under it. */
 [role=tooltip] { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 1; width: max-content;
-                 max-width: min(86vw, 336px); padding: 8px 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--panel);
+                 max-width: min(86vw, 19em); padding: 6px 10px; border: 1px solid var(--muted); border-radius: 8px; background: var(--panel);
                  color: var(--fg); font-size: .85rem; text-wrap: balance; box-shadow: 0 10px 30px #0009; pointer-events: none; visibility: hidden; }
 .toggle:hover [role=tooltip], .toggle input:focus-visible ~ [role=tooltip] { visibility: visible; }
 #msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
