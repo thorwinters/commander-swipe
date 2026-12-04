@@ -182,6 +182,7 @@ async function fetchCard() {
 }
 
 const swiped = c => c.name in store.liked || store.passed.includes(c.name);
+// Intent: keep out lands that give no interesting choice or data point for choosing a commander.
 // Boring land: a land on every face whose rules text does nothing except add mana or enter tapped. Never dealt.
 // Every sentence, once reminder text is dropped, must be one of these; any other text means the card is shown.
 const DULL = [
@@ -193,8 +194,9 @@ const DULL = [
   /^(as [^,:]* enters, |then )(you may (pay|reveal|behold)|choose a (color|creature type|basic land type))/i, // pay life or reveal to enter untapped
 ];
 const SCALES = /\b(for each|equal to|where X)\b/i; // mana that grows with your board makes a build-around land: shown
-// Any colour, unless narrowed ("in your commander's color identity", "that a land ... could produce"): a five-colour land, shown.
-const ANY_COLOR = /\bmana of any (one )?color(?! (in|that)\b)|\bany combination of colors/i;
+// Any colour or type, including what another land could produce: a multicolour-strategy land, shown.
+// Only "in your commander's color identity" (Command Tower) stays dull, because every deck plays that.
+const ANY_COLOR = /\bmana of any (one )?(color|type)(?! in\b)|\bany combination of colors/i;
 function boringLand(c) {
   return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !/Creature/.test(f.type_line ?? c.type_line)
     && (f.oracle_text || '').replace(/\([^)]*\)/g, '').split(/\.\s*|\n/)
