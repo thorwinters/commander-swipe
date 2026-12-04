@@ -78,8 +78,7 @@ function render() {
   $('tab-liked').textContent = `Liked cards (${likedNames.length})`;
   $('tab-passed').textContent = `Passed cards (${store.passed.length})`;
   const fits = new Set(matched?.cards); // the liked cards the commander on screen plays
-  fillNames($('liked-list'), likedNames, 'passed',
-    n => fits.has(n) ? '✓ Fits this match' : store.liked[n].length ? '' : 'no EDHREC data', fits);
+  fillNames($('liked-list'), likedNames, 'passed', n => store.liked[n].length ? '' : 'no EDHREC data', fits);
   fillNames($('passed-list'), store.passed, 'liked', () => '');
 }
 
@@ -93,6 +92,7 @@ function fillNames(ol, names, other, note, fits = new Set()) {
     const [a, move, del] = li.children;
     a.href = 'https://scryfall.com/search?q=' + encodeURIComponent(`!"${n}"`);
     a.textContent = n;
+    if (fits.has(n)) a.setAttribute('aria-label', `${n}, fits this match`); // the green bar, for screen readers
     if (note(n)) a.append(Object.assign(document.createElement('small'), { textContent: note(n) }));
     move.textContent = `Move to ${other}`;
     move.setAttribute('aria-label', `Move ${n} to ${other} cards`);
@@ -219,7 +219,7 @@ async function show() {
   if (matched) {
     matchBox.style.opacity = '';
     matchBox.querySelector('.faces').replaceChildren(...faceImgs(matched.name));
-    matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks, marked ✓ in Liked cards`;
+    matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks, highlighted in Liked cards`;
     matchLink.href = edhrecUrl(matched.slug);
     matchLink.setAttribute('aria-label', `Open on EDHREC: ${matched.name} (new tab)`); // starts with the visible text
     msg.textContent = '';

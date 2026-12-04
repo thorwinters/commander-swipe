@@ -53,6 +53,6 @@ li small { color: var(--muted); display: block; }
 [role=tabpanel] { display: grid; gap: 12px; }
 [hidden] { display: none !important; }
 .row { display: flex; gap: 6px; align-items: center; } .row a { flex: 1; }
-.fit a { box-shadow: inset 4px 0 var(--yes); } .fit small { color: var(--yes); } /* liked cards the match on screen plays */
+.fit a { box-shadow: inset 4px 0 var(--yes); } /* liked cards the match on screen plays */
 #reset { justify-self: start; }
 #reset, .row button { background: none; border: 1px solid var(--muted); color: var(--muted); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
