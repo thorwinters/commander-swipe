@@ -179,6 +179,16 @@ async function fetchCard() {
 }
 
 const swiped = c => c.name in store.liked || store.passed.includes(c.name);
+// Boring land: a land on every face whose only activated abilities add mana. Never dealt.
+// Reminder text is dropped first, so keyword abilities are matched by name, not by the colon in their reminder.
+// shortcut: the keyword list is every activated keyword printed on a land as of 2026-12; add to it when a set prints a new one
+const KEYWORD_ABILITY = /^(\w+ )?(\w*cycling|transmute|reinforce|station)\b/i;
+const NON_MANA_ABILITY = /:(?! (choose a color[^.]*\. |for each [^,]*, )?add\b)/i; // a cost's colon not followed by adding mana
+function boringLand(c) {
+  return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line)
+    && !(f.oracle_text || '').replace(/\([^)]*\)/g, '').split('\n')
+      .some(line => KEYWORD_ABILITY.test(line) || NON_MANA_ABILITY.test(line)));
+}
 let current = null, matched = null, upcoming = fetchCard(), busy = false;
 const matchBox = $('match'), matchLink = $('match-link');
 const active = () => matched ? matchBox : card; // whichever is in the swipe area
@@ -201,8 +211,8 @@ async function show() {
   }
   try {
     current = await upcoming;
-    // Checked at display time so it also catches random-pool repeats and a prefetched card you just swiped.
-    for (let tries = 0; swiped(current); tries++) {
+    // Checked at display time so it covers every route: random pool, focus picks and the prefetched card.
+    for (let tries = 0; swiped(current) || boringLand(current); tries++) {
       if (tries >= 20) throw new Error('only repeats');
       current = await fetchCard();
     }
