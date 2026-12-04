@@ -33,7 +33,9 @@
   [role=tab][aria-selected=true] { color: var(--fg); border-color: var(--fg); }
   [role=tabpanel] { display: grid; gap: 12px; }
   [hidden] { display: none !important; }
-  #reset { justify-self: start; background: none; border: 1px solid var(--muted); color: var(--muted); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; align-items: center; } .row a { flex: 1; }
+  #reset { justify-self: start; }
+  #reset, .row button { background: none; border: 1px solid var(--muted); color: var(--muted); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -118,21 +120,52 @@ function render() {
   const likedNames = Object.keys(store.liked);
   $('tab-liked').textContent = `Liked cards (${likedNames.length})`;
   $('tab-passed').textContent = `Passed cards (${store.passed.length})`;
-  fillNames($('liked-list'), likedNames, n => store.liked[n].length ? '' : 'no EDHREC data');
-  fillNames($('passed-list'), store.passed, () => '');
+  fillNames($('liked-list'), likedNames, 'passed', n => store.liked[n].length ? '' : 'no EDHREC data');
+  fillNames($('passed-list'), store.passed, 'liked', () => '');
 }
 
-function fillNames(ol, names, note) {
+function fillNames(ol, names, other, note) {
   ol.innerHTML = '';
   if (!names.length) ol.innerHTML = '<li class="hint">Nothing yet.</li>';
-  for (const n of [...names].reverse()) { // newest first
+  for (const n of [...new Set(names)].reverse()) { // newest first
     const li = document.createElement('li');
-    li.innerHTML = '<a target="_blank" rel="noopener"></a>';
-    const a = li.firstChild;
+    li.className = 'row';
+    li.innerHTML = '<a target="_blank" rel="noopener"></a><button></button><button>Remove</button>';
+    const [a, move, del] = li.children;
     a.href = 'https://scryfall.com/search?q=' + encodeURIComponent(`!"${n}"`);
     a.textContent = n;
     if (note(n)) a.append(Object.assign(document.createElement('small'), { textContent: note(n) }));
+    move.textContent = `Move to ${other}`;
+    move.setAttribute('aria-label', `Move ${n} to ${other} cards`);
+    del.setAttribute('aria-label', `Remove ${n}`);
+    move.onclick = () => moveCard(n);
+    del.onclick = () => removeCard(n);
     ol.append(li);
+  }
+}
+
+function removeCard(n) {
+  delete store.liked[n];
+  store.passed = store.passed.filter(p => p !== n);
+  save();
+  render();
+}
+
+async function moveCard(n) {
+  if (n in store.liked) {
+    delete store.liked[n];
+    store.passed.push(n);
+    save();
+    return render();
+  }
+  try { // passed → liked needs the full card for its EDHREC commander data
+    const r = await fetch('https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(n));
+    if (!r.ok) throw new Error('Scryfall ' + r.status);
+    const c = await r.json();
+    store.passed = store.passed.filter(p => p !== n);
+    await like(c); // saves and renders
+  } catch (e) {
+    alert(`Couldn't move ${n} to liked: ${e.message}`);
   }
 }
 
@@ -187,10 +220,16 @@ async function fetchCard() {
   return c;
 }
 
+const swiped = c => c.name in store.liked || store.passed.includes(c.name);
 let current = null, upcoming = fetchCard(), busy = false;
 async function show() {
   try {
     current = await upcoming;
+    // Checked at display time so it also catches random-pool repeats and a prefetched card you just swiped.
+    for (let tries = 0; swiped(current); tries++) {
+      if (tries >= 20) throw new Error('only repeats');
+      current = await fetchCard();
+    }
   } catch (e) {
     current = null;
     msg.textContent = 'Could not load a card. Tap to retry.';
