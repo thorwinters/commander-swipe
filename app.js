@@ -78,11 +78,11 @@ function render() {
   $('tab-liked').textContent = `Liked cards (${likedNames.length})`;
   $('tab-passed').textContent = `Passed cards (${store.passed.length})`;
   const fits = new Set(matched?.cards); // the liked cards the commander on screen plays
-  fillNames($('liked-list'), likedNames, 'passed', n => store.liked[n].length ? '' : 'no EDHREC data', fits);
-  fillNames($('passed-list'), store.passed, 'liked', () => '');
+  fillNames($('liked-list'), likedNames, 'passed', fits);
+  fillNames($('passed-list'), store.passed, 'liked');
 }
 
-function fillNames(ol, names, other, note, fits = new Set()) {
+function fillNames(ol, names, other, fits = new Set()) {
   ol.innerHTML = '';
   if (!names.length) ol.innerHTML = '<li class="hint">Nothing yet.</li>';
   for (const n of [...new Set(names)].reverse()) { // newest first
@@ -93,7 +93,6 @@ function fillNames(ol, names, other, note, fits = new Set()) {
     a.href = 'https://scryfall.com/search?q=' + encodeURIComponent(`!"${n}"`);
     a.textContent = n;
     if (fits.has(n)) a.setAttribute('aria-label', `${n}, fits this match`); // the green bar, for screen readers
-    if (note(n)) a.append(Object.assign(document.createElement('small'), { textContent: note(n) }));
     move.textContent = `Move to ${other}`;
     move.setAttribute('aria-label', `Move ${n} to ${other} cards`);
     del.setAttribute('aria-label', `Remove ${n}`);
