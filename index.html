@@ -11,7 +11,10 @@
 <body>
 <main>
   <h1>Commander Swipe</h1>
-  <label class="toggle"><input type="checkbox" id="surprise"> Surprise me</label>
+  <div class="toggle">
+    <input type="checkbox" id="surprise" aria-describedby="surprise-tip"><label for="surprise">Surprise me</label>
+    <span id="surprise-tip" role="tooltip">Hides the commander list. When one commander plays enough of the cards you liked, it pops up as a match.</span>
+  </div>
   <div id="deck">
     <p id="msg">Loading…</p>
     <img id="card" alt="" draggable="false">
