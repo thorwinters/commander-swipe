@@ -31,6 +31,12 @@ function rank(liked) {
 }
 console.assert(rank({ A: [{ slug: 'x', rate: .2 }, { slug: 'y', rate: .5 }], B: [{ slug: 'x', rate: .4 }] })[0].slug === 'x');
 
+// EDHREC names partner and background pairs "A // B"; double-faced commanders go by their front face only.
+const commanderCards = name => name.split(' // ');
+console.assert(commanderCards('Ishai, Ojutai Dragonspeaker // Vial Smasher the Fierce').length === 2);
+console.assert(commanderCards('Kefka, Court Mage').length === 1);
+const openCmdrs = new Set();
+
 function render() {
   const liked = Object.keys(store.liked).length;
   const top = rank(store.liked);
@@ -41,11 +47,22 @@ function render() {
   $('results').innerHTML = '';
   for (const c of top) {
     const li = document.createElement('li');
-    li.innerHTML = `<a target="_blank" rel="noopener"><img alt="" loading="lazy"><span><strong></strong><small></small></span></a>`;
-    li.querySelector('a').href = 'https://edhrec.com/commanders/' + c.slug;
-    li.querySelector('img').src = `https://cards.scryfall.io/art_crop/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+    li.innerHTML = `<details><summary><img alt="" loading="lazy"><span><strong></strong><small></small></span></summary>
+      <div class="full"><div class="faces"></div><a class="button" target="_blank" rel="noopener">Open on EDHREC ↗</a></div></details>`;
+    const details = li.querySelector('details');
+    li.querySelector('summary img').src = `https://cards.scryfall.io/art_crop/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
     li.querySelector('strong').textContent = c.name;
     li.querySelector('small').textContent = `Plays ${c.cards.length} of your picks: ${c.cards.slice(0, 3).join(', ')}${c.cards.length > 3 ? '…' : ''}`;
+    li.querySelector('.button').href = 'https://edhrec.com/commanders/' + c.slug;
+    details.ontoggle = () => {
+      details.open ? openCmdrs.add(c.slug) : openCmdrs.delete(c.slug);
+      const faces = li.querySelector('.faces');
+      if (!details.open || faces.childElementCount) return;
+      for (const name of commanderCards(c.name)) // fetched only when expanded, to stay inside Scryfall's rate limit
+        faces.append(Object.assign(document.createElement('img'), {
+          alt: name, src: 'https://api.scryfall.com/cards/named?format=image&version=normal&exact=' + encodeURIComponent(name) }));
+    };
+    details.open = openCmdrs.has(c.slug); // keep rows expanded across re-renders after each swipe
     $('results').append(li);
   }
   const likedNames = Object.keys(store.liked);
