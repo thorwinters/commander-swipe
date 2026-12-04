@@ -2,9 +2,10 @@
 const POOL = 'https://api.scryfall.com/cards/random?q=' + encodeURIComponent('legal:commander -t:basic edhrec>100 edhrec<6000');
 const KEY = 'commander-swipe';
 // liked: { cardName: [{ slug, name, id, rate }] } where rate = share of that commander's EDHREC decks that play the card
-// passed: [cardName], in swipe order
+// passed: [cardName], in swipe order; surprise: Surprise me toggle; dismissed: [commander slug] turned down as matches
 const store = JSON.parse(localStorage.getItem(KEY) || '{"liked":{}}');
-store.passed ||= []; // saves from before passed cards were tracked
+store.passed ||= []; // saves from before these fields existed
+store.dismissed ||= [];
 const save = () => localStorage.setItem(KEY, JSON.stringify(store));
 const $ = id => document.getElementById(id);
 const card = $('card'), msg = $('msg');
@@ -27,7 +28,7 @@ function rank(liked) {
       s.score += c.rate;
       s.cards.push(cardName);
     }
-  return Object.values(scores).sort((a, b) => b.score - a.score).slice(0, 10);
+  return Object.values(scores).sort((a, b) => b.score - a.score);
 }
 console.assert(rank({ A: [{ slug: 'x', rate: .2 }, { slug: 'y', rate: .5 }], B: [{ slug: 'x', rate: .4 }] })[0].slug === 'x');
 
@@ -36,10 +37,21 @@ const commanderCards = name => name.split(' // ');
 console.assert(commanderCards('Ishai, Ojutai Dragonspeaker // Vial Smasher the Fierce').length === 2);
 console.assert(commanderCards('Kefka, Court Mage').length === 1);
 const openCmdrs = new Set();
+const faceImgs = name => commanderCards(name).map(n => Object.assign(document.createElement('img'), {
+  alt: n, src: 'https://api.scryfall.com/cards/named?format=image&version=normal&exact=' + encodeURIComponent(n) }));
+const edhrecUrl = slug => 'https://edhrec.com/commanders/' + slug;
+
+// Surprise me: a commander becomes a match once it plays MATCH_AT of your liked cards; most matched cards wins, then score.
+const MATCH_AT = 5;
+function nextMatch() {
+  if (!store.surprise) return null;
+  return rank(store.liked).filter(c => c.cards.length >= MATCH_AT && !store.dismissed.includes(c.slug))
+    .sort((a, b) => b.cards.length - a.cards.length || b.score - a.score)[0] || null;
+}
 
 function render() {
   const liked = Object.keys(store.liked).length;
-  const top = rank(store.liked);
+  const top = rank(store.liked).slice(0, 10);
   $('summary').textContent = !liked ? 'Swipe right on cards you would play.'
     : `Based on ${liked} card${liked > 1 ? 's' : ''} you'd play. ` + (focused()
       ? `Now dealing cards from your top ${FOCUS_TOP} commanders.`
@@ -53,14 +65,11 @@ function render() {
     li.querySelector('summary img').src = `https://cards.scryfall.io/art_crop/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
     li.querySelector('strong').textContent = c.name;
     li.querySelector('small').textContent = `Plays ${c.cards.length} of your picks: ${c.cards.slice(0, 3).join(', ')}${c.cards.length > 3 ? '…' : ''}`;
-    li.querySelector('.button').href = 'https://edhrec.com/commanders/' + c.slug;
+    li.querySelector('.button').href = edhrecUrl(c.slug);
     details.ontoggle = () => {
       details.open ? openCmdrs.add(c.slug) : openCmdrs.delete(c.slug);
       const faces = li.querySelector('.faces');
-      if (!details.open || faces.childElementCount) return;
-      for (const name of commanderCards(c.name)) // fetched only when expanded, to stay inside Scryfall's rate limit
-        faces.append(Object.assign(document.createElement('img'), {
-          alt: name, src: 'https://api.scryfall.com/cards/named?format=image&version=normal&exact=' + encodeURIComponent(name) }));
+      if (details.open && !faces.childElementCount) faces.append(...faceImgs(c.name)); // only when expanded: Scryfall rate limit
     };
     details.open = openCmdrs.has(c.slug); // keep rows expanded across re-renders after each swipe
     $('results').append(li);
@@ -152,7 +161,8 @@ function cmdrCards(slug) {
 
 async function focusedName() {
   if (!focused()) return null;
-  const lists = await Promise.all(rank(store.liked).slice(0, FOCUS_TOP).map(c => cmdrCards(c.slug)));
+  const top = rank(store.liked).filter(c => !(store.surprise && store.dismissed.includes(c.slug))).slice(0, FOCUS_TOP);
+  const lists = await Promise.all(top.map(c => cmdrCards(c.slug)));
   const names = [...new Set(lists.flat())].filter(n => !seen.has(n) && !(n in store.liked));
   return names.length ? names[Math.floor(Math.random() * names.length)] : null; // exhausted: fall back to random
 }
@@ -169,8 +179,26 @@ async function fetchCard() {
 }
 
 const swiped = c => c.name in store.liked || store.passed.includes(c.name);
-let current = null, upcoming = fetchCard(), busy = false;
+let current = null, matched = null, upcoming = fetchCard(), busy = false;
+const matchBox = $('match'), matchLink = $('match-link');
+const active = () => matched ? matchBox : card; // whichever is in the swipe area
+
 async function show() {
+  matched = nextMatch();
+  matchBox.hidden = !matched;
+  card.hidden = !!matched;
+  $('yes').hidden = !!matched;
+  matchLink.hidden = !matched;
+  $('no').setAttribute('aria-label', matched ? 'Dismiss this commander' : 'Pass on this card');
+  if (matched) {
+    matchBox.style.opacity = '';
+    matchBox.querySelector('.faces').replaceChildren(...faceImgs(matched.name));
+    matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks`;
+    matchLink.href = edhrecUrl(matched.slug);
+    matchLink.setAttribute('aria-label', `Open ${matched.name} on EDHREC`);
+    msg.textContent = '';
+    return; // the prefetched card waits in `upcoming` until the match is dismissed
+  }
   try {
     current = await upcoming;
     // Checked at display time so it also catches random-pool repeats and a prefetched card you just swiped.
@@ -193,43 +221,88 @@ async function show() {
 card.onload = () => { card.style.opacity = 1; msg.textContent = ''; };
 msg.onclick = () => !current && show();
 
-async function decide(yes) {
-  if (busy || !current) return;
+// Runs show() unless a swipe is mid-flight, e.g. after toggling Surprise me or starting over.
+async function refresh() {
+  if (busy) return;
   busy = true;
-  if (yes) like(current);
+  await show();
+  busy = false;
+}
+
+function snapBack(el) {
+  el.classList.add('fly');
+  el.style.transform = '';
+  el.style.outlineColor = 'transparent';
+}
+
+async function decide(yes) {
+  if (busy || !(current || matched)) return;
+  const el = active();
+  if (matched && yes) { matchLink.click(); return snapBack(el); } // a match's ♥ opens EDHREC; it stays until dismissed
+  busy = true;
+  let liking;
+  if (matched) { store.dismissed.push(matched.slug); save(); }
+  else if (yes) liking = like(current);
   else { store.passed.push(current.name); save(); render(); }
-  card.classList.add('fly');
-  card.style.transform = `translateX(${yes ? 150 : -150}%) rotate(${yes ? 25 : -25}deg)`;
-  card.style.opacity = 0;
+  el.classList.add('fly');
+  el.style.transform = `translateX(${yes ? 150 : -150}%) rotate(${yes ? 25 : -25}deg)`;
+  el.style.opacity = 0;
   await new Promise(r => setTimeout(r, 250));
-  card.classList.remove('fly');
-  card.style.transform = '';
-  card.style.outlineColor = 'transparent';
+  await liking; // a like can complete a match, so wait for its EDHREC data before picking what comes next
+  el.classList.remove('fly');
+  el.style.transform = '';
+  el.style.outlineColor = 'transparent';
   msg.textContent = 'Loading…';
   await show();
   busy = false;
 }
 
+const deck = $('deck');
 let x0 = null, dx = 0;
-card.onpointerdown = e => { if (busy) return; x0 = e.clientX; dx = 0; card.classList.remove('fly'); card.setPointerCapture(e.pointerId); };
-card.onpointermove = e => {
+deck.onpointerdown = e => {
+  if (busy || !(current || matched)) return; // no capture, so "Tap to retry" still gets its click
+  x0 = e.clientX; dx = 0;
+  active().classList.remove('fly');
+  deck.setPointerCapture(e.pointerId);
+};
+deck.onpointermove = e => {
   if (x0 === null) return;
   dx = e.clientX - x0;
-  card.style.transform = `translateX(${dx}px) rotate(${dx / 15}deg)`;
-  card.style.outlineColor = Math.abs(dx) > 100 ? (dx > 0 ? 'var(--yes)' : 'var(--no)') : 'transparent';
+  const el = active();
+  el.style.transform = `translateX(${dx}px) rotate(${dx / 15}deg)`;
+  el.style.outlineColor = Math.abs(dx) > 100 ? (dx > 0 ? 'var(--yes)' : 'var(--no)') : 'transparent';
 };
-card.onpointerup = card.onpointercancel = () => {
+deck.onpointerup = deck.onpointercancel = () => {
   if (x0 === null) return;
   x0 = null;
   if (Math.abs(dx) > 100) return decide(dx > 0);
-  card.classList.add('fly');
-  card.style.transform = '';
-  card.style.outlineColor = 'transparent';
+  snapBack(active());
 };
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 document.onkeydown = e => { if (e.key === 'ArrowRight') decide(true); if (e.key === 'ArrowLeft') decide(false); };
-$('reset').onclick = () => { if (confirm('Forget all your swipes?')) { store.liked = {}; store.passed = []; localStorage.removeItem(KEY); render(); } };
 
+const toggle = $('surprise');
+function applySurprise() {
+  $('tab-cmdrs').hidden = !!store.surprise; // surprise hides the commander list
+  if (store.surprise && $('tab-cmdrs').getAttribute('aria-selected') === 'true') $('tab-liked').click();
+}
+toggle.checked = !!store.surprise;
+toggle.onchange = () => {
+  store.surprise = toggle.checked;
+  save();
+  applySurprise();
+  if (matched || nextMatch()) refresh(); // show a waiting match now, or leave a match when turning it off
+};
+
+$('reset').onclick = () => {
+  if (!confirm('Forget all your swipes?')) return;
+  Object.assign(store, { liked: {}, passed: [], dismissed: [] }); // keeps the Surprise me setting
+  save();
+  render();
+  if (matched) refresh();
+};
+
+applySurprise();
 render();
 show();

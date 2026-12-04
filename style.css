@@ -8,11 +8,20 @@ h1, h2 { margin: 0; } h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; }
 #deck { position: relative; width: min(86vw, 336px); aspect-ratio: 488 / 680; }
 #card { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4.75% / 3.5%; background: var(--panel);
         touch-action: none; user-select: none; -webkit-user-drag: none; cursor: grab; box-shadow: 0 10px 30px #0009; outline: 4px solid transparent; }
-#card.fly { transition: transform .25s ease-out, opacity .25s; }
+#card.fly, #match.fly { transition: transform .25s ease-out, opacity .25s; }
+#match { position: absolute; inset: 0; display: grid; align-content: center; gap: 10px; padding: 16px; text-align: center;
+         background: var(--panel); border-radius: 16px; box-shadow: 0 10px 30px #0009; outline: 4px solid transparent;
+         touch-action: none; user-select: none; cursor: grab; }
+#match p { margin: 0; }
+.match-title { font-size: 1.6rem; font-weight: 700; color: var(--yes); }
+.match-name { color: var(--muted); }
+#match .faces img { width: 100%; max-height: 330px; object-fit: contain; pointer-events: none; }
+.toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; }
 #msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
 .controls { display: flex; gap: 32px; }
 .big { width: 64px; height: 64px; border-radius: 50%; border: 2px solid; background: transparent; font-size: 28px; cursor: pointer; }
-#no { color: var(--no); } #yes { color: var(--yes); }
+#no { color: var(--no); } #yes, #match-link { color: var(--yes); }
+a.big { display: grid; place-items: center; text-decoration: none; }
 .hint { color: var(--muted); font-size: .85rem; margin: 0; }
 ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 li a { display: block; padding: 6px 10px; border-radius: 8px; background: var(--panel); color: inherit; text-decoration: none; }
