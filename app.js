@@ -1,0 +1,218 @@
+// Skip the ~100 most-played staples (Sol Ring etc.): every commander plays them, so they say nothing about taste.
+const POOL = 'https://api.scryfall.com/cards/random?q=' + encodeURIComponent('legal:commander -t:basic edhrec>100 edhrec<6000');
+const KEY = 'commander-swipe';
+// liked: { cardName: [{ slug, name, id, rate }] } where rate = share of that commander's EDHREC decks that play the card
+// passed: [cardName], in swipe order
+const store = JSON.parse(localStorage.getItem(KEY) || '{"liked":{}}');
+store.passed ||= []; // saves from before passed cards were tracked
+const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+const $ = id => document.getElementById(id);
+const card = $('card'), msg = $('msg');
+
+function slugify(name) {
+  return name.normalize('NFD').replace(/[̀-ͯ']/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+function edhrecSlug(c) {
+  // shortcut: split/aftermath use both halves, other multi-face layouts the front face; verify if a layout comes back empty
+  return slugify(['split', 'aftermath'].includes(c.layout) ? c.name : c.name.split(' // ')[0]);
+}
+console.assert(slugify("Y'shtola, Night's Blessed") === 'yshtola-nights-blessed');
+console.assert(slugify('Fire // Ice') === 'fire-ice' && slugify('Lim-Dûl the Necromancer') === 'lim-dul-the-necromancer');
+
+function rank(liked) {
+  const scores = {};
+  for (const [cardName, cmdrs] of Object.entries(liked))
+    for (const c of cmdrs) {
+      const s = scores[c.slug] ||= { ...c, score: 0, cards: [] };
+      s.score += c.rate;
+      s.cards.push(cardName);
+    }
+  return Object.values(scores).sort((a, b) => b.score - a.score).slice(0, 10);
+}
+console.assert(rank({ A: [{ slug: 'x', rate: .2 }, { slug: 'y', rate: .5 }], B: [{ slug: 'x', rate: .4 }] })[0].slug === 'x');
+
+function render() {
+  const liked = Object.keys(store.liked).length;
+  const top = rank(store.liked);
+  $('summary').textContent = !liked ? 'Swipe right on cards you would play.'
+    : `Based on ${liked} card${liked > 1 ? 's' : ''} you'd play. ` + (focused()
+      ? `Now dealing cards from your top ${FOCUS_TOP} commanders.`
+      : `Narrowing to your top ${FOCUS_TOP} after ${FOCUS_AFTER}.`);
+  $('results').innerHTML = '';
+  for (const c of top) {
+    const li = document.createElement('li');
+    li.innerHTML = `<a target="_blank" rel="noopener"><img alt="" loading="lazy"><span><strong></strong><small></small></span></a>`;
+    li.querySelector('a').href = 'https://edhrec.com/commanders/' + c.slug;
+    li.querySelector('img').src = `https://cards.scryfall.io/art_crop/front/${c.id[0]}/${c.id[1]}/${c.id}.jpg`;
+    li.querySelector('strong').textContent = c.name;
+    li.querySelector('small').textContent = `Plays ${c.cards.length} of your picks: ${c.cards.slice(0, 3).join(', ')}${c.cards.length > 3 ? '…' : ''}`;
+    $('results').append(li);
+  }
+  const likedNames = Object.keys(store.liked);
+  $('tab-liked').textContent = `Liked cards (${likedNames.length})`;
+  $('tab-passed').textContent = `Passed cards (${store.passed.length})`;
+  fillNames($('liked-list'), likedNames, 'passed', n => store.liked[n].length ? '' : 'no EDHREC data');
+  fillNames($('passed-list'), store.passed, 'liked', () => '');
+}
+
+function fillNames(ol, names, other, note) {
+  ol.innerHTML = '';
+  if (!names.length) ol.innerHTML = '<li class="hint">Nothing yet.</li>';
+  for (const n of [...new Set(names)].reverse()) { // newest first
+    const li = document.createElement('li');
+    li.className = 'row';
+    li.innerHTML = '<a target="_blank" rel="noopener"></a><button></button><button>Remove</button>';
+    const [a, move, del] = li.children;
+    a.href = 'https://scryfall.com/search?q=' + encodeURIComponent(`!"${n}"`);
+    a.textContent = n;
+    if (note(n)) a.append(Object.assign(document.createElement('small'), { textContent: note(n) }));
+    move.textContent = `Move to ${other}`;
+    move.setAttribute('aria-label', `Move ${n} to ${other} cards`);
+    del.setAttribute('aria-label', `Remove ${n}`);
+    move.onclick = () => moveCard(n);
+    del.onclick = () => removeCard(n);
+    ol.append(li);
+  }
+}
+
+function removeCard(n) {
+  delete store.liked[n];
+  store.passed = store.passed.filter(p => p !== n);
+  save();
+  render();
+}
+
+async function moveCard(n) {
+  if (n in store.liked) {
+    delete store.liked[n];
+    store.passed.push(n);
+    save();
+    return render();
+  }
+  try { // passed → liked needs the full card for its EDHREC commander data
+    const r = await fetch('https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(n));
+    if (!r.ok) throw new Error('Scryfall ' + r.status);
+    const c = await r.json();
+    store.passed = store.passed.filter(p => p !== n);
+    await like(c); // saves and renders
+  } catch (e) {
+    alert(`Couldn't move ${n} to liked: ${e.message}`);
+  }
+}
+
+const tabs = document.querySelectorAll('[role=tab]');
+tabs.forEach(t => t.onclick = () => tabs.forEach(u => {
+  u.setAttribute('aria-selected', u === t);
+  $(u.getAttribute('aria-controls')).hidden = u !== t;
+}));
+
+async function like(c) {
+  let cmdrs = [];
+  try {
+    const r = await fetch(`https://json.edhrec.com/pages/cards/${edhrecSlug(c)}.json`);
+    if (r.ok) {
+      const lists = (await r.json()).container.json_dict.cardlists;
+      cmdrs = (lists.find(l => l.tag === 'topcommanders')?.cardviews || [])
+        .map(v => ({ slug: v.sanitized, name: v.name, id: v.id, rate: v.num_decks / v.potential_decks }));
+    }
+  } catch (e) { console.warn('EDHREC lookup failed for', c.name, e); }
+  store.liked[c.name] = cmdrs; // kept even when EDHREC has no data, so the count stays honest
+  save();
+  render();
+}
+
+// After FOCUS_AFTER right swipes, deal only cards from the current top FOCUS_TOP commanders' decks.
+const FOCUS_AFTER = 8, FOCUS_TOP = 5, MIN_SYNERGY = 0.1; // synergy filter drops generic staples that don't separate commanders
+const seen = new Set(store.passed), cmdrPages = {}; // passed cards stay out of focused picks across reloads
+const focused = () => Object.keys(store.liked).length >= FOCUS_AFTER;
+
+function cmdrCards(slug) {
+  return cmdrPages[slug] ||= fetch(`https://json.edhrec.com/pages/commanders/${slug}.json`)
+    .then(r => r.ok ? r.json() : Promise.reject(new Error('EDHREC ' + r.status)))
+    .then(d => d.container.json_dict.cardlists.flatMap(l => l.cardviews).filter(v => v.synergy >= MIN_SYNERGY).map(v => v.name))
+    .catch(e => { delete cmdrPages[slug]; console.warn('EDHREC commander page failed', slug, e); return []; });
+}
+
+async function focusedName() {
+  if (!focused()) return null;
+  const lists = await Promise.all(rank(store.liked).slice(0, FOCUS_TOP).map(c => cmdrCards(c.slug)));
+  const names = [...new Set(lists.flat())].filter(n => !seen.has(n) && !(n in store.liked));
+  return names.length ? names[Math.floor(Math.random() * names.length)] : null; // exhausted: fall back to random
+}
+
+const image = c => c.image_uris?.normal || c.card_faces?.[0]?.image_uris?.normal;
+async function fetchCard() {
+  const name = await focusedName();
+  const r = await fetch(name ? 'https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(name) : POOL);
+  if (!r.ok) throw new Error('Scryfall ' + r.status);
+  const c = await r.json();
+  seen.add(name).add(c.name).add(c.name.split(' // ')[0]); // EDHREC names double-faced cards by front face
+  new Image().src = image(c); // preload
+  return c;
+}
+
+const swiped = c => c.name in store.liked || store.passed.includes(c.name);
+let current = null, upcoming = fetchCard(), busy = false;
+async function show() {
+  try {
+    current = await upcoming;
+    // Checked at display time so it also catches random-pool repeats and a prefetched card you just swiped.
+    for (let tries = 0; swiped(current); tries++) {
+      if (tries >= 20) throw new Error('only repeats');
+      current = await fetchCard();
+    }
+  } catch (e) {
+    current = null;
+    msg.textContent = 'Could not load a card. Tap to retry.';
+    card.style.opacity = 0;
+    upcoming = fetchCard();
+    return;
+  }
+  upcoming = fetchCard();
+  upcoming.catch(() => {}); // handled when awaited in show()
+  card.src = image(current);
+  card.alt = current.name;
+}
+card.onload = () => { card.style.opacity = 1; msg.textContent = ''; };
+msg.onclick = () => !current && show();
+
+async function decide(yes) {
+  if (busy || !current) return;
+  busy = true;
+  if (yes) like(current);
+  else { store.passed.push(current.name); save(); render(); }
+  card.classList.add('fly');
+  card.style.transform = `translateX(${yes ? 150 : -150}%) rotate(${yes ? 25 : -25}deg)`;
+  card.style.opacity = 0;
+  await new Promise(r => setTimeout(r, 250));
+  card.classList.remove('fly');
+  card.style.transform = '';
+  card.style.outlineColor = 'transparent';
+  msg.textContent = 'Loading…';
+  await show();
+  busy = false;
+}
+
+let x0 = null, dx = 0;
+card.onpointerdown = e => { if (busy) return; x0 = e.clientX; dx = 0; card.classList.remove('fly'); card.setPointerCapture(e.pointerId); };
+card.onpointermove = e => {
+  if (x0 === null) return;
+  dx = e.clientX - x0;
+  card.style.transform = `translateX(${dx}px) rotate(${dx / 15}deg)`;
+  card.style.outlineColor = Math.abs(dx) > 100 ? (dx > 0 ? 'var(--yes)' : 'var(--no)') : 'transparent';
+};
+card.onpointerup = card.onpointercancel = () => {
+  if (x0 === null) return;
+  x0 = null;
+  if (Math.abs(dx) > 100) return decide(dx > 0);
+  card.classList.add('fly');
+  card.style.transform = '';
+  card.style.outlineColor = 'transparent';
+};
+$('yes').onclick = () => decide(true);
+$('no').onclick = () => decide(false);
+document.onkeydown = e => { if (e.key === 'ArrowRight') decide(true); if (e.key === 'ArrowLeft') decide(false); };
+$('reset').onclick = () => { if (confirm('Forget all your swipes?')) { store.liked = {}; store.passed = []; localStorage.removeItem(KEY); render(); } };
+
+render();
+show();

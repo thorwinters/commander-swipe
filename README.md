@@ -8,7 +8,11 @@ Tinder for Magic: The Gathering commanders. Swipe right on cards you'd play, lef
 
 ## Run
 
-Open `index.html` in any browser. It's one self-contained file; it only needs an internet connection.
+1. Download the project: **Code → Download ZIP**.
+2. Extract the zip. Opening `index.html` from inside the zip without extracting will not work.
+3. Open `index.html` in any browser.
+
+Keep `index.html`, `style.css` and `app.js` in the same folder. Nothing to install; it only needs an internet connection.
 
 ## Note
 
