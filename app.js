@@ -182,17 +182,18 @@ const swiped = c => c.name in store.liked || store.passed.includes(c.name);
 // Boring land: a land on every face whose rules text does nothing except add mana or enter tapped. Never dealt.
 // Every sentence, once reminder text is dropped, must be one of these; any other text means the card is shown.
 const DULL = [
-  /^[^:"]*: (choose a color|(for each [^,]*, )?add\b)/i, // a mana ability, whatever its cost
+  /^[^:"]*: (choose a color|add\b)/i, // a mana ability, whatever its cost
   /^add\b|^if .*, (instead )?add\b/i, // its later sentences
   /^activate only|^spend this mana only(?!.*can't)/i, // its restrictions
   /^(whenever [^,:]* becomes tapped, it|[^,:]*) (deals \d+ damage to you|doesn't untap during your next untap step)/i, // its drawbacks
   /^(if you don't, )?[^,:]* enters tapped( unless .*)?$/i,
   /^(as [^,:]* enters, |then )(you may (pay|reveal|behold)|choose a (color|creature type|basic land type))/i, // pay life or reveal to enter untapped
 ];
+const SCALES = /\b(for each|equal to|where X)\b/i; // mana that grows with your board makes a build-around land: shown
 function boringLand(c) {
   return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !/Creature/.test(f.type_line ?? c.type_line)
     && (f.oracle_text || '').replace(/\([^)]*\)/g, '').split(/\.\s*|\n/)
-      .every(s => !s.trim() || DULL.some(re => re.test(s.trim()))));
+      .every(s => !s.trim() || DULL.some(re => re.test(s.trim())) && !SCALES.test(s)));
 }
 let current = null, matched = null, upcoming = fetchCard(), busy = false;
 const matchBox = $('match'), matchLink = $('match-link');
