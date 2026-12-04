@@ -195,7 +195,7 @@ async function show() {
     matchBox.querySelector('.faces').replaceChildren(...faceImgs(matched.name));
     matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks`;
     matchLink.href = edhrecUrl(matched.slug);
-    matchLink.setAttribute('aria-label', `Open ${matched.name} on EDHREC`);
+    matchLink.setAttribute('aria-label', `Open on EDHREC: ${matched.name} (new tab)`); // starts with the visible text
     msg.textContent = '';
     return; // the prefetched card waits in `upcoming` until the match is dismissed
   }
