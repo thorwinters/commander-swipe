@@ -77,16 +77,18 @@ function render() {
   const likedNames = Object.keys(store.liked);
   $('tab-liked').textContent = `Liked cards (${likedNames.length})`;
   $('tab-passed').textContent = `Passed cards (${store.passed.length})`;
-  fillNames($('liked-list'), likedNames, 'passed', n => store.liked[n].length ? '' : 'no EDHREC data');
+  const fits = new Set(matched?.cards); // the liked cards the commander on screen plays
+  fillNames($('liked-list'), likedNames, 'passed',
+    n => fits.has(n) ? '✓ Fits this match' : store.liked[n].length ? '' : 'no EDHREC data', fits);
   fillNames($('passed-list'), store.passed, 'liked', () => '');
 }
 
-function fillNames(ol, names, other, note) {
+function fillNames(ol, names, other, note, fits = new Set()) {
   ol.innerHTML = '';
   if (!names.length) ol.innerHTML = '<li class="hint">Nothing yet.</li>';
   for (const n of [...new Set(names)].reverse()) { // newest first
     const li = document.createElement('li');
-    li.className = 'row';
+    li.className = fits.has(n) ? 'row fit' : 'row';
     li.innerHTML = '<a target="_blank" rel="noopener"></a><button></button><button>Remove</button>';
     const [a, move, del] = li.children;
     a.href = 'https://scryfall.com/search?q=' + encodeURIComponent(`!"${n}"`);
@@ -95,8 +97,9 @@ function fillNames(ol, names, other, note) {
     move.textContent = `Move to ${other}`;
     move.setAttribute('aria-label', `Move ${n} to ${other} cards`);
     del.setAttribute('aria-label', `Remove ${n}`);
-    move.onclick = () => moveCard(n);
-    del.onclick = () => removeCard(n);
+    // A match on screen is re-checked after a list change: its count, its marked rows, or whether it still stands.
+    move.onclick = async () => { await moveCard(n); if (matched) refresh(); };
+    del.onclick = () => { removeCard(n); if (matched) refresh(); };
     ol.append(li);
   }
 }
@@ -202,7 +205,10 @@ const matchBox = $('match'), matchLink = $('match-link');
 const active = () => matched ? matchBox : card; // whichever is in the swipe area
 
 async function show() {
+  const was = matched?.slug;
   matched = nextMatch();
+  render(); // marks the liked cards this match plays, or clears the marks
+  if (matched && matched.slug !== was) $('tab-liked').click(); // a new match: bring its marked cards into view, without scrolling
   matchBox.hidden = !matched;
   card.hidden = !!matched;
   $('yes').hidden = !!matched;
@@ -211,7 +217,7 @@ async function show() {
   if (matched) {
     matchBox.style.opacity = '';
     matchBox.querySelector('.faces').replaceChildren(...faceImgs(matched.name));
-    matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks`;
+    matchBox.querySelector('.match-name').textContent = `${matched.name} plays ${matched.cards.length} of your picks, marked ✓ in Liked cards`;
     matchLink.href = edhrecUrl(matched.slug);
     matchLink.setAttribute('aria-label', `Open on EDHREC: ${matched.name} (new tab)`); // starts with the visible text
     msg.textContent = '';
@@ -322,5 +328,4 @@ $('reset').onclick = () => {
 };
 
 applySurprise();
-render();
-show();
+show(); // renders the lists first
