@@ -179,15 +179,20 @@ async function fetchCard() {
 }
 
 const swiped = c => c.name in store.liked || store.passed.includes(c.name);
-// Boring land: a land on every face whose only activated abilities add mana. Never dealt.
-// Reminder text is dropped first, so keyword abilities are matched by name, not by the colon in their reminder.
-// shortcut: the keyword list is every activated keyword printed on a land as of 2026-12; add to it when a set prints a new one
-const KEYWORD_ABILITY = /^(\w+ )?(\w*cycling|transmute|reinforce|station)\b/i;
-const NON_MANA_ABILITY = /:(?! (choose a color[^.]*\. |for each [^,]*, )?add\b)/i; // a cost's colon not followed by adding mana
+// Boring land: a land on every face whose rules text does nothing except add mana or enter tapped. Never dealt.
+// Every sentence, once reminder text is dropped, must be one of these; any other text means the card is shown.
+const DULL = [
+  /^[^:"]*: (choose a color|(for each [^,]*, )?add\b)/i, // a mana ability, whatever its cost
+  /^add\b|^if .*, (instead )?add\b/i, // its later sentences
+  /^activate only|^spend this mana only(?!.*can't)/i, // its restrictions
+  /^(whenever [^,:]* becomes tapped, it|[^,:]*) (deals \d+ damage to you|doesn't untap during your next untap step)/i, // its drawbacks
+  /^(if you don't, )?[^,:]* enters tapped( unless .*)?$/i,
+  /^(as [^,:]* enters, |then )(you may (pay|reveal|behold)|choose a (color|creature type|basic land type))/i, // pay life or reveal to enter untapped
+];
 function boringLand(c) {
-  return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line)
-    && !(f.oracle_text || '').replace(/\([^)]*\)/g, '').split('\n')
-      .some(line => KEYWORD_ABILITY.test(line) || NON_MANA_ABILITY.test(line)));
+  return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !/Creature/.test(f.type_line ?? c.type_line)
+    && (f.oracle_text || '').replace(/\([^)]*\)/g, '').split(/\.\s*|\n/)
+      .every(s => !s.trim() || DULL.some(re => re.test(s.trim()))));
 }
 let current = null, matched = null, upcoming = fetchCard(), busy = false;
 const matchBox = $('match'), matchLink = $('match-link');
