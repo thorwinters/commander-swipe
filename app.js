@@ -187,17 +187,18 @@ const swiped = c => c.name in store.liked || store.passed.includes(c.name);
 const DULL = [
   /^[^:"]*: (choose a color|add\b)/i, // a mana ability, whatever its cost
   /^add\b|^if .*, (instead )?add\b/i, // its later sentences
-  /^activate only|^spend this mana only(?!.*can't)/i, // its restrictions
+  /^activate only/i, // when it can be used; a spending restriction names what the deck is built on, so it is not dull
   /^(whenever [^,:]* becomes tapped, it|[^,:]*) (deals \d+ damage to you|doesn't untap during your next untap step)/i, // its drawbacks
   /^(if you don't, )?[^,:]* enters tapped( unless .*)?$/i,
-  /^(as [^,:]* enters, |then )(you may (pay|reveal|behold)|choose a (color|creature type|basic land type))/i, // pay life or reveal to enter untapped
+  /^(as [^,:]* enters, |then )(you may (pay|reveal an? (plains|island|swamp|mountain|forest)\b)|choose a (color|creature type|basic land type))/i, // pay life or reveal a basic land type to enter untapped; revealing a creature type is typal, not dull
 ];
 const SCALES = /\b(for each|equal to|where X)\b/i; // mana that grows with your board makes a build-around land: shown
 // Any colour or type, including what another land could produce: a multicolour-strategy land, shown.
 // Only "in your commander's color identity" (Command Tower) stays dull, because every deck plays that.
 const ANY_COLOR = /\bmana of any (one )?(color|type)(?! in\b)|\bany combination of colors/i;
+const TELLING_TYPE = /\b(Creature|Artifact|Gate|Urza's)\b/; // a type other cards count or care about: shown
 function boringLand(c) {
-  return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !/Creature/.test(f.type_line ?? c.type_line)
+  return (c.card_faces || [c]).every(f => /\bLand\b/.test(f.type_line ?? c.type_line) && !TELLING_TYPE.test(f.type_line ?? c.type_line)
     && (f.oracle_text || '').replace(/\([^)]*\)/g, '').split(/\.\s*|\n/)
       .every(s => !s.trim() || DULL.some(re => re.test(s.trim())) && !SCALES.test(s) && !ANY_COLOR.test(s)));
 }
