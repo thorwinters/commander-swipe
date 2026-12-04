@@ -1,5 +1,7 @@
 # Commander Swipe
 
+**Play it now: https://thorwinters.github.io/commander-swipe/**
+
 Tinder for Magic: The Gathering commanders. Swipe right on cards you'd play, left on ones you wouldn't, and it suggests commanders using EDHREC deck statistics.
 
 - Cards come from [Scryfall](https://scryfall.com); commander data from [EDHREC](https://edhrec.com).
